@@ -25,7 +25,7 @@ export function Results({groups, selected, onSelect}: {
     setTimeout(() => setCopy(''), 2000)
   }
 
-  return <section className="panel results">
+  return <section className="panel results" id="results" tabIndex={-1}>
     <div className="heading">
       <h2><UsersRound/>筛查结果</h2>
       <Button variant="outline" size="sm" disabled={!list.length} onClick={copyList}>

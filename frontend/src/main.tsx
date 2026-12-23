@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { Github } from 'lucide-react'
 import { Header } from '@/components/Header'
 import { WeekGrid } from '@/components/WeekGrid'
 import { RosterPanel } from '@/components/RosterPanel'
@@ -24,6 +25,7 @@ function App() {
 
   function changeText(value: string) {
     setText(value)
+    setSelected([])
     setResults([])
     setError('')
   }
@@ -73,6 +75,13 @@ function App() {
       {missing > 0 && <p className="warning" role="alert">有 {missing} 人未查到课表，未计入空闲人数。可在下方查看原因。</p>}
       {results.length > 0 && <Results groups={groups} selected={selected} onSelect={setSelected}/>}
     </main>
+    <footer className="site-footer">
+      <span>Deployed by <a href="https://fireguo.com/" target="_blank" rel="noopener noreferrer">FireGuo</a></span>
+      <span aria-hidden="true">·</span>
+      <a href="https://github.com/marton0710/cqupt-available-time" target="_blank" rel="noopener noreferrer" title="GitHub 项目仓库">
+        <Github size={16} aria-hidden="true"/>跳转仓库
+      </a>
+    </footer>
   </>
 }
 

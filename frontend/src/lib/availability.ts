@@ -10,8 +10,20 @@ export const times = [
   ['19:00', '19:45'], ['19:55', '20:40'], ['20:50', '21:35'], ['21:45', '22:30'],
 ]
 
-export function chinaToday() {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' }).format(new Date())
+const chinaDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai' })
+
+export function chinaToday(now = Date.now()) {
+  return chinaDate.format(now)
+}
+
+// 北京时间的上课铃和午夜才会改变时段状态。
+export function scheduleClock(now = Date.now()) {
+  const today = chinaToday(now)
+  for (const [index, [start]] of times.entries()) {
+    const nextChange = Date.parse(`${today}T${start}:00+08:00`)
+    if (nextChange > now) return { today, startedPeriods: index, nextChange }
+  }
+  return { today, startedPeriods: times.length, nextChange: Date.parse(`${offset(today, 1)}T00:00:00+08:00`) }
 }
 
 export function offset(date: string, days: number) {
@@ -30,6 +42,27 @@ export function slotLabel(slot: Slot) {
 
 export function isFree(person: Person, slot: Slot) {
   return !person.error && !person.busy[slot.day].some(p => p >= slot.first && p <= slot.last)
+}
+
+export function weekAvailability(people: Person[], single: boolean, monday: string, clock: ReturnType<typeof scheduleClock>) {
+  const valid = people.filter(person => !person.error)
+  const dates = weekdays.map((_, i) => offset(monday, i))
+  const step = single ? 1 : 2
+  const rows = Array.from({ length: times.length / step }, (_, row) => {
+    const first = row * step + 1
+    return dates.map((date, day) => {
+      const slot = { day, first, last: first + step - 1 }
+      const started = date < clock.today || (date === clock.today && first <= clock.startedPeriods)
+      let count = 0
+      for (const person of valid) if (isFree(person, slot)) count++
+      return { slot, count, started }
+    })
+  })
+  const ranked = rows.flat().filter(cell => !cell.started && cell.count > 0)
+    .sort((a, b) => b.count - a.count || a.slot.day - b.slot.day || a.slot.first - b.slot.first)
+  const best = ranked.slice(0, 3)
+  const weekdayBest = ranked.filter(cell => cell.slot.day < 5).slice(0, 3)
+  return { validCount: valid.length, dates, rows, best, weekdayBest }
 }
 
 export function status(person: Person, selected: Slot[]) {
