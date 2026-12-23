@@ -81,11 +81,22 @@ export function groupPeople(people: Person[], selected: Slot[]) {
 
 type Row = { student_id: string; busy: number[][]; error?: string }
 
-export async function queryWeek(students: Student[], monday: string, signal: AbortSignal, progress: (n: number) => void) {
-  const people: Person[] = []
+const weekTTL = 5 * 60 * 1000
+export type WeekCache = Map<string, { expiresAt: number; busy: Map<string, number[][]> }>
+
+export async function queryWeek(students: Student[], monday: string, signal: AbortSignal, progress: (n: number) => void, cache: WeekCache) {
+  signal.throwIfAborted()
+  const now = Date.now()
+  for (const [date, entry] of cache) {
+    if (entry.expiresAt <= now) cache.delete(date)
+  }
+  const cached = cache.get(monday)
+  const pending = cached ? students.filter(s => !cached.busy.has(s.id)) : students
+  const busy = new Map(cached?.busy)
+  const errors = new Map<string, string>()
   const size = 12
-  for (let i = 0; i < students.length; i += size) {
-    const batch = students.slice(i, i + size)
+  for (let i = 0; i < pending.length; i += size) {
+    const batch = pending.slice(i, i + size)
     let rows = new Map<string, Row>()
     try {
       const response = await fetch('/api/availability', {
@@ -97,14 +108,22 @@ export async function queryWeek(students: Student[], monday: string, signal: Abo
       rows = new Map(body.results.map(r => [r.student_id, r]))
     } catch {
       if (signal.aborted) throw signal.reason
-      if (i === 0) throw new Error('暂时无法连接课表服务，请稍后重试')
+      if (i === 0 && !cached) throw new Error('暂时无法连接课表服务，请稍后重试')
     }
     for (const student of batch) {
       const r = rows.get(student.id)
-      const valid = r && r.busy?.length === 7 && r.busy.every(Array.isArray)
-      people.push({ ...student, busy: valid ? r.busy : [], error: r?.error || (valid ? undefined : '请求失败') })
+      if (!r?.error && r?.busy?.length === 7 && r.busy.every(Array.isArray)) {
+        busy.set(student.id, r.busy)
+      } else {
+        errors.set(student.id, r?.error || '请求失败')
+      }
     }
-    progress(people.length)
+    progress(students.length - pending.length + i + batch.length)
   }
-  return people
+  // 整轮完成后才写入成功项，重试失败学号不延长原缓存的有效期。
+  signal.throwIfAborted()
+  if (busy.size > (cached?.busy.size ?? 0)) {
+    cache.set(monday, { busy, expiresAt: cached?.expiresAt ?? Date.now() + weekTTL })
+  }
+  return students.map(s => ({ ...s, busy: busy.get(s.id) ?? [], error: errors.get(s.id) }))
 }

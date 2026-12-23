@@ -116,8 +116,62 @@ test('分批仅发送学号和日期，缺失的返回值无法被当成有效�
     const results = body.student_ids.slice(1).map(student_id => ({student_id, busy: [[],[],[],[],[],[],[]]}))
     return Response.json({ results })
   })
-  const response = await queryWeek(roster, '2026-12-21', new AbortController().signal, n => progress.push(n))
+  const response = await queryWeek(roster, '2026-12-21', new AbortController().signal, n => progress.push(n), new Map())
   assert.deepEqual(progress, [12, 14])
   assert.equal(response.filter(p => p.error).length, 2)
   assert.equal(response[1].className, '测试班')
+})
+
+test('切周复用五分钟内的结果，命中不续期，各周独立过期', async t => {
+  let now = 0
+  t.mock.method(Date, 'now', () => now)
+  const cache = new Map()
+  const calls = []
+  const roster = [{ id: '0000000001', name: '甲' }]
+  t.mock.method(globalThis, 'fetch', async (_, req) => {
+    calls.push(JSON.parse(req.body).monday)
+    return Response.json({ results: [{ student_id: roster[0].id, busy: [[calls.length], [], [], [], [], [], []] }] })
+  })
+  const load = date => queryWeek(roster, date, new AbortController().signal, () => {}, cache)
+  const next = offset(monday, 7)
+  await load(monday)
+  now = 1000
+  await load(next)
+  now = 299999
+  assert.deepEqual((await load(monday))[0].busy[0], [1])
+  now = 300000
+  assert.deepEqual((await load(monday))[0].busy[0], [3])
+  assert.deepEqual((await load(next))[0].busy[0], [2])
+  assert.deepEqual(calls, [monday, next, monday])
+})
+
+test('只重试未查到的学号，合并结果时保留名单顺序', async t => {
+  const cache = new Map()
+  const calls = []
+  const roster = [{ id: '0000000001' }, { id: '0000000002' }]
+  t.mock.method(globalThis, 'fetch', async (_, req) => {
+    const ids = JSON.parse(req.body).student_ids
+    calls.push(ids)
+    const results = ids.map(student_id => calls.length === 1 && student_id === roster[0].id
+      ? { student_id, error: '未查到' }
+      : { student_id, busy: [[], [], [], [], [], [], []] })
+    return Response.json({ results })
+  })
+  const load = () => queryWeek(roster, monday, new AbortController().signal, () => {}, cache)
+  assert.equal((await load())[0].error, '未查到')
+  const retry = await load()
+  assert.deepEqual(retry.map(p => p.id), roster.map(p => p.id))
+  assert.ok(retry.every(p => !p.error))
+  assert.deepEqual(await load(), retry)
+  assert.deepEqual(calls, [['0000000001', '0000000002'], ['0000000001']])
+})
+
+test('停止查询时不写入缓存', async t => {
+  const cache = new Map()
+  const controller = new AbortController()
+  const id = '0000000001'
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ results: [{ student_id: id, busy: [[], [], [], [], [], [], []] }] }))
+  await assert.rejects(queryWeek([{ id }], monday, controller.signal, () => controller.abort(), cache), { name: 'AbortError' })
+  assert.equal(cache.size, 0)
 })
