@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>重邮课表与没课约 · 接口文档</title>
+    <style>body { margin: 0; background: #fafafa } .swagger-ui .info { margin: 28px 0 } </style>
+  </head>
+  <body>
+    <div id="swagger-ui"></div>
+    <script type="module">
+      import 'swagger-ui-dist/swagger-ui.css'
+      import bundle from 'swagger-ui-dist/swagger-ui-bundle.js?url'
+      const script = document.createElement('script')
+      script.src = bundle
+      script.onload = () => window.SwaggerUIBundle({
+        dom_id: '#swagger-ui',
+        url: '/openapi.json',
+        validatorUrl: null,
+        deepLinking: true,
+        defaultModelsExpandDepth: -1,
+      })
+      document.head.append(script)
+    </script>
+  </body>
+</html>

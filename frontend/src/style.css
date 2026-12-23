@@ -1,0 +1,153 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: 'Geist Variable', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --color-background: var(--card);
+  --color-popover: var(--card);
+  --color-foreground: var(--fg);
+  --color-popover-foreground: var(--fg);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--page);
+  --color-muted: var(--muted);
+  --color-accent: var(--muted);
+  --color-accent-foreground: var(--fg);
+  --color-muted-foreground: var(--subtle);
+  --color-border: var(--border);
+  --color-input: var(--border);
+  --color-ring: var(--subtle);
+  --color-destructive: var(--danger);
+  --radius-md: 8px;
+  --radius-lg: 10px;
+}
+
+:root {
+  color-scheme: light;
+  --page: light-dark(#fafafa, #101010);
+  --card: light-dark(#fff, #191919);
+  --fg: light-dark(#151515, #fafafa);
+  --subtle: light-dark(#676767, #b0b0b0);
+  --border: light-dark(#e4e4e4, #373737);
+  --muted: light-dark(#f5f5f5, #282828);
+  --primary: light-dark(#181818, #efefef);
+  --danger: light-dark(#bc2121, #ff9898);
+}
+:root.dark { color-scheme: dark }
+@layer base { * { border-color: var(--border) } }
+body { font: 14px/1.55 var(--font-sans); color: var(--fg); background: var(--page); -webkit-font-smoothing: antialiased }
+button:enabled, [role=menuitem] { cursor:pointer }
+button:active:enabled { transform:translateY(1px) }
+svg { flex-shrink: 0; stroke-width: 1.8 }
+.wrap { width: min(1160px, calc(100% - 48px)); margin: auto }
+.topbar { background: var(--card); border-bottom: 1px solid var(--border) }
+.topbar .wrap { height: 64px }
+.logo { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--primary); color: var(--page) }
+.university { padding-left: 14px; border-left: 1px solid var(--border); color: var(--subtle); font-size: 13px }
+main.wrap { padding: 30px 0 56px }
+.heading, .week-toolbar, .week-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px }
+.intro { margin-bottom: 22px }
+h1, h2, h3, strong, b { font-weight: 600 }
+h1 { font-size: 23px; letter-spacing: -.4px }
+.intro p, .hint, .help p { color: var(--subtle); margin-top: 5px }
+h2 { display:flex; gap: 8px; align-items: center; font-size: 16px }
+h2 svg { width: 18px; height: 18px }
+.help { max-height: 65dvh; overflow: auto }
+.help h3:not(:first-child) { margin-top: 18px }
+.workspace { display:grid; grid-template-columns: 340px minmax(0,1fr); align-items:start; gap:20px }
+.panel { background: var(--card); border:1px solid var(--border); padding: 22px; border-radius: 14px; min-width:0 }
+.heading { min-height: 36px }
+.counter { background: var(--muted); padding: 2px 8px; font-size:12px; border-radius: 6px; font-weight:500 }
+.roster { display:flex; flex-direction:column; gap: 19px; min-height: 544px }
+.roster .heading button { color: var(--subtle); margin-right:-8px; font-size:13px }
+.entry { display: grid; gap: 8px; font-weight: 500 }
+.entry textarea { height: 145px; min-height: 110px; field-sizing: fixed; resize: vertical; font-weight: 400; line-height: 1.8; padding: 10px 12px; tab-size: 2 }
+.entry textarea::placeholder { color: light-dark(#888,#a1a1a1) }
+.entry .template { padding: 0; height: auto; font-size: 12px; color: var(--subtle); gap: 4px }
+.entry .template svg { width:14px }
+.dropzone { position: relative; border-radius: 10px; border: 1px dashed light-dark(#c7c7c7,#535353); background: var(--page); display:grid; gap: 5px; place-items:center; align-content: center; color: var(--subtle); font-weight:400; height: 127px; font-size:13px }
+.dropzone:hover { background:var(--muted); border-color:var(--subtle) }
+.dropzone:focus-within, .range:focus-within { outline:2px solid var(--subtle); outline-offset: 3px }
+.dropzone input, .range input { position:absolute; inset:0; min-width:0; width:100%; height:100%; opacity:0; cursor:pointer }
+.dropzone svg { color: var(--fg); margin-bottom:4px }
+.dropzone b { color: var(--fg) }
+.dropzone small, .roster-actions small { font-size:12px }
+.roster-actions { margin-top:auto; display:grid; gap:11px; color:var(--subtle) }
+.roster-actions small, .roster-actions p, .week-footer span { display:flex; align-items:center; gap: 5px; justify-content:center }
+.roster-actions p { font-size: 13px }
+.roster-actions [role=alert], .warning { color: var(--danger) }
+.warning { margin-top: 16px }
+.week { min-height:544px }
+.week-toolbar { margin: 14px 0 16px }
+.range { position:relative; font-variant-numeric:tabular-nums; font-weight:500 }
+.range:hover { text-decoration:underline; text-underline-offset:4px }
+.week [data-slot=tabs-trigger] { font-size:13px; padding-inline: 12px }
+.grid-wrap { display:grid; gap:6px }
+.week-row { display:grid; align-items:center; grid-template-columns: 92px repeat(7,minmax(0,1fr)); gap:6px; text-align:center; font-variant-numeric:tabular-nums }
+.days, .period { font-size: 13px }
+.days { padding-bottom: 4px; color: var(--subtle) }
+.days b, .period b { color: var(--fg); font-weight: 500 }
+.days small, .period small { display:block; font-size:11px; color:var(--subtle); margin-top: 2px }
+.days .today b { background: var(--primary); color:var(--page); border-radius: 5px; padding: 2px 7px }
+.cell { height: 46px; border-radius: 7px; color:var(--tone,var(--fg)); position:relative; font-size: 15px; font-weight: 550; transition: box-shadow .12s, filter .12s }
+.cell span { color: light-dark(#bdbdbd,#656565); font-weight:400 }
+.cell:hover, .cell:focus-visible { outline:none; box-shadow: inset 0 0 0 1.5px var(--subtle) }
+.cell[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--primary) }
+.cell[aria-pressed=true] span { color:var(--fg) }
+.cell svg { position:absolute; right: 5px; top: 5px }
+[data-level="0"] { background: var(--muted) }
+[data-level="1"] { background: light-dark(#e1f3e9,#20392d) }
+[data-level="2"] { background: light-dark(#afe4c8,#235b43) }
+[data-level="3"] { background: light-dark(#65c590,#2c865d); --tone: light-dark(#113724, #fff) }
+[data-level="4"] { background: light-dark(#198554,#87d6ac); --tone: light-dark(white,#0f3422) }
+.week-footer { color:var(--subtle); margin-top:20px; font-size:12px; flex-wrap:wrap }
+.week-footer .legend { gap:4px }
+.legend i { width:15px; height:13px; border-radius:3px }
+.reset { margin-left:5px; text-decoration:underline; text-underline-offset:3px }
+.results { margin-top: 20px; padding-bottom:0; overflow:hidden }
+.results [data-slot=tabs] { margin-top: 14px }
+.chips, .chips button { display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size: 13px }
+.chips { margin-top:14px; color:var(--subtle) }
+.chips button { background:var(--muted); border-radius:6px; color:var(--fg); padding: 5px 8px }
+.table-wrap { margin: 3px -22px 0; overflow:auto; max-height: 460px }
+table { width:100%; text-align:left }
+th, td { border-top: 1px solid var(--border); padding:12px 22px; white-space:nowrap }
+th { font-weight:500; color:var(--subtle); background:var(--page); position:sticky; top:0 }
+tbody tr:hover { background: var(--page) }
+@media (max-width: 1024px) {
+  .workspace { grid-template-columns: 300px minmax(0,1fr); gap:14px }
+  .panel { padding:16px }
+  .week-row { grid-template-columns: 78px repeat(7,minmax(0,1fr)); gap:4px }
+  .table-wrap { margin-inline: -16px; margin-bottom:-16px }
+}
+@media (max-width: 850px) {
+  .workspace { grid-template-columns: minmax(0,1fr) }
+  .roster, .week { min-height:0 }
+  .roster { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px }
+  .roster .heading, .roster-actions { grid-column:1 / -1 }
+  .entry textarea,.dropzone { height:127px }
+}
+@media (max-width: 600px) {
+  .wrap { width:calc(100% - 28px) }
+  .topbar .wrap { height:56px }
+  .university, .period small span { display:none }
+  main.wrap { padding-top:18px }
+  h1 { font-size:20px }
+  .intro { margin-bottom:14px }
+  .intro p { font-size:13px }
+  .roster { display:flex; gap:14px }
+  .entry textarea { height:116px; font-size:16px; line-height:1.5 }
+  .dropzone { height:108px }
+  .week { padding:12px }
+  .week-row { grid-template-columns: 48px repeat(7,minmax(0,1fr)); gap:3px }
+  .week-footer { margin-top:14px; gap:7px }
+  .week-footer .legend { gap:2px }
+  .legend i { width:10px; height:11px }
+  .cell { border-radius:5px; font-size:13px; height:42px }
+  .cell svg { width:9px; top:0; right:2px }
+  .days, .period, .range { font-size:12px }
+  .days small, .period small { font-size:10px }
+  .days .today b { padding-inline:3px }
+  th,td { font-size:13px; padding:10px }
+}
+@media (prefers-reduced-motion: reduce) { *,::before,::after { transition:none!important; animation:none!important } }

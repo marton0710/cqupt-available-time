@@ -1,0 +1,354 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "重邮课表与没课约",
+    "version": "1.0.0",
+    "description": "仅查询已获授权的学生数据。文档中的学号、姓名和课程均为虚构示例。在线调试会向当前服务发起真实请求，请先换成已获授权的学号。\n\n所有日期和节次按北京时间计算。课表查询优先使用可解析的缓存，过期后在后台刷新。接口响应均带有 Cache-Control: no-store。"
+  },
+  "servers": [{ "url": "/" }],
+  "tags": [
+    { "name": "没课约", "description": "按周查询多名学生的占用节次。" },
+    { "name": "个人课表", "description": "获取个人课表、近期课程和日历文件。" },
+    { "name": "校历", "description": "查询本学期使用的节假日调休配置。" }
+  ],
+  "paths": {
+    "/api/availability": {
+      "post": {
+        "tags": ["没课约"],
+        "summary": "批量查询一周的占用节次",
+        "operationId": "getAvailability",
+        "description": "只使用本学期课表。前端在浏览器中解析名单，接口仅接收周一日期和学号，不接收表格文件。每批可提交 1 至 100 个学号，按提交数量校验，再去除两端空白、转大写并按首次出现顺序去重。请求体上限为 16 KiB。\n\n请先逐项检查 error。仅在查询成功时，某天的空数组才代表当天课表没有占用节次。课程、自修及补课等按节次统计，考试还计入与实际考试时间重叠的节次。冲突课程分别计算，重复节次只计一次。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/AvailabilityRequest" },
+              "example": { "monday": "2026-12-21", "student_ids": ["0000000001", "0000000002", "0000000003"] }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "每个去重后的学号对应一项。即使部分或全部查询失败也返回 200。示例中第一名学生周一占用第 1、2 节，第二名整周无课，第三名查询失败，不能计入空闲人数。",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/AvailabilityResponse" },
+                "example": {
+                  "monday": "2026-12-21",
+                  "results": [
+                    { "student_id": "0000000001", "busy": [[1, 2], [], [5, 6], [], [], [], []] },
+                    { "student_id": "0000000002", "busy": [[], [], [], [], [], [], []] },
+                    { "student_id": "0000000003", "busy": [null, null, null, null, null, null, null], "error": "课表获取失败" }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求体无法读取，学号数量不在允许范围内，或日期无效、不是周一。",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Error" },
+                "examples": {
+                  "body": { "value": { "detail": "请提供日期和 1 至 100 个学号" } },
+                  "monday": { "value": { "detail": "monday 必须是 YYYY-MM-DD 格式的周一日期" } }
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "请求在查询完成前取消，整批结果已丢弃。",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "detail": "查询已取消" } } }
+          },
+          "422": {
+            "description": "名单中有格式错误的学号，整批请求被拒绝。",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "detail": "名单中有无效学号" } } }
+          }
+        }
+      }
+    },
+    "/api/curriculum/{student_id}/curriculum.json": {
+      "get": {
+        "tags": ["个人课表"],
+        "summary": "查询本学期课表",
+        "operationId": "getCurriculum",
+        "description": "合并课程、调停课、考试和补考，应用调休配置并标注冲突。按日期和开始时间排序。",
+        "parameters": [{ "$ref": "#/components/parameters/StudentID" }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/Schedule" },
+          "404": { "$ref": "#/components/responses/StudentNotFound" },
+          "422": { "$ref": "#/components/responses/InvalidStudentID" },
+          "502": { "$ref": "#/components/responses/SourceError" }
+        }
+      }
+    },
+    "/api/curriculum/{student_id}/curriculum.ics": {
+      "get": {
+        "tags": ["个人课表"],
+        "summary": "下载本学期日历",
+        "operationId": "downloadCurriculum",
+        "description": "导出本学期课表，文件名为 学号_schedule.ics。两个提醒参数均可单独使用，不传时不设置提醒。",
+        "parameters": [
+          { "$ref": "#/components/parameters/StudentID" },
+          { "$ref": "#/components/parameters/FirstAlarm" },
+          { "$ref": "#/components/parameters/SecondAlarm" }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/Calendar" },
+          "400": { "$ref": "#/components/responses/AlarmOrder" },
+          "404": { "$ref": "#/components/responses/StudentNotFound" },
+          "422": { "$ref": "#/components/responses/InvalidCalendarInput" },
+          "502": { "$ref": "#/components/responses/SourceError" }
+        }
+      }
+    },
+    "/api/curriculum/{student_id}/overview": {
+      "get": {
+        "tags": ["个人课表"],
+        "summary": "查看当前、今天和明天的课程",
+        "operationId": "getOverview",
+        "description": "按北京时间计算教学周和课程状态。当前课程包含开始和结束时刻，明天的课程可跨周。",
+        "parameters": [{ "$ref": "#/components/parameters/StudentID" }],
+        "responses": {
+          "200": {
+            "description": "本学期近期安排。没有对应课程时返回空数组。",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Overview" } } }
+          },
+          "404": { "$ref": "#/components/responses/StudentNotFound" },
+          "422": { "$ref": "#/components/responses/InvalidStudentID" },
+          "502": { "$ref": "#/components/responses/SourceError" }
+        }
+      }
+    },
+    "/api/curriculum/{student_id}/curriculum-next.json": {
+      "get": {
+        "tags": ["个人课表"],
+        "summary": "查询下学期公示课表",
+        "operationId": "getNextCurriculum",
+        "description": "使用公示页和配置的第一周周一计算日期。处理调停课和课程冲突，不合并本学期考试、补考或调休配置。",
+        "parameters": [{ "$ref": "#/components/parameters/StudentID" }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/Schedule" },
+          "404": { "$ref": "#/components/responses/StudentNotFound" },
+          "422": { "$ref": "#/components/responses/InvalidStudentID" },
+          "502": { "$ref": "#/components/responses/SourceError" },
+          "503": { "$ref": "#/components/responses/NextDisabled" }
+        }
+      }
+    },
+    "/api/curriculum/{student_id}/curriculum-next.ics": {
+      "get": {
+        "tags": ["个人课表"],
+        "summary": "下载下学期公示日历",
+        "operationId": "downloadNextCurriculum",
+        "description": "导出下学期公示课表，文件名为 学号_schedule_next.ics。两个提醒参数均可单独使用，不传时不设置提醒。",
+        "parameters": [
+          { "$ref": "#/components/parameters/StudentID" },
+          { "$ref": "#/components/parameters/FirstAlarm" },
+          { "$ref": "#/components/parameters/SecondAlarm" }
+        ],
+        "responses": {
+          "200": { "$ref": "#/components/responses/Calendar" },
+          "400": { "$ref": "#/components/responses/AlarmOrder" },
+          "404": { "$ref": "#/components/responses/StudentNotFound" },
+          "422": { "$ref": "#/components/responses/InvalidCalendarInput" },
+          "502": { "$ref": "#/components/responses/SourceError" },
+          "503": { "$ref": "#/components/responses/NextDisabled" }
+        }
+      }
+    },
+    "/api/curriculum/adjustments": {
+      "get": {
+        "tags": ["校历"],
+        "summary": "读取节假日调休配置",
+        "operationId": "getAdjustments",
+        "responses": {
+          "200": {
+            "description": "按节假日名称索引。示例中 10 月 6 日停课，9 月 20 日改上 10 月 6 日的课。",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "additionalProperties": { "$ref": "#/components/schemas/Holiday" } },
+                "example": { "示例假期": { "days_suspend": ["2026-10-06"], "days_mapping": { "2026-09-20": "2026-10-06" } } }
+              }
+            }
+          },
+          "404": {
+            "description": "未找到调休配置。",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "detail": "调休配置文件不存在" } } }
+          },
+          "500": {
+            "description": "读取或解析调休配置失败。",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "detail": "调休配置文件无效或无法读取" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "StudentID": {
+        "name": "student_id", "in": "path", "required": true,
+        "description": "10 位数字，或 L 加 9 位数字。小写 l 会转为大写。示例学号为虚构数据。",
+        "schema": { "$ref": "#/components/schemas/StudentID" }
+      },
+      "FirstAlarm": {
+        "name": "first", "in": "query", "description": "第一次提醒的提前分钟数。两项都传时，first 必须大于 second。",
+        "schema": { "type": "integer" }, "example": 30
+      },
+      "SecondAlarm": {
+        "name": "second", "in": "query", "description": "第二次提醒的提前分钟数。",
+        "schema": { "type": "integer" }, "example": 10
+      }
+    },
+    "responses": {
+      "Schedule": {
+        "description": "学生的学期课表。有效空课表的 instances 为空数组。",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Schedule" } } }
+      },
+      "Calendar": {
+        "description": "UTF-8 编码的 iCalendar 文件，课程时间使用 Asia/Shanghai 时区。",
+        "headers": { "Content-Disposition": { "description": "指定附件文件名。", "schema": { "type": "string" } } },
+        "content": { "text/calendar": { "schema": { "type": "string", "format": "binary" } } }
+      },
+      "AlarmOrder": {
+        "description": "两个提醒的先后顺序无效。",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "detail": "first 参数必须大于 second 参数" } } }
+      },
+      "StudentNotFound": {
+        "description": "未返回该学生的课表，或返回的学号不匹配。",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "detail": "学生不存在" } } }
+      },
+      "InvalidStudentID": {
+        "description": "学号格式错误。",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "detail": "学号应为 10 位数字或 L 加 9 位数字" } } }
+      },
+      "InvalidCalendarInput": {
+        "description": "学号格式错误，或提醒分钟数无法解析为整数。",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "detail": "提醒时间应为整数" } } }
+      },
+      "SourceError": {
+        "description": "教务页面请求、解析或缓存读写失败。",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" }, "example": { "detail": "无法确认课表的学号和姓名" } } }
+      },
+      "NextDisabled": {
+        "description": "服务端尚未启用下学期课表。",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object", "required": ["enabled", "message"],
+              "properties": {
+                "enabled": { "type": "boolean", "enum": [false] },
+                "message": { "type": "string", "example": "下学期课表查询功能暂未开启" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "StudentID": { "type": "string", "pattern": "^[Ll0-9][0-9]{9}$", "example": "0000000001" },
+      "Monday": { "type": "string", "format": "date", "description": "所查周的周一日期。", "example": "2026-12-21" },
+      "Period": { "type": "integer", "minimum": 1, "maximum": 12, "description": "当天节次，从 1 开始。" },
+      "AvailabilityRequest": {
+        "type": "object",
+        "required": ["monday", "student_ids"],
+        "properties": {
+          "monday": { "$ref": "#/components/schemas/Monday" },
+          "student_ids": { "type": "array", "minItems": 1, "maxItems": 100, "items": { "$ref": "#/components/schemas/StudentID" } }
+        }
+      },
+      "AvailabilityResponse": {
+        "type": "object",
+        "required": ["monday", "results"],
+        "properties": {
+          "monday": { "$ref": "#/components/schemas/Monday" },
+          "results": { "type": "array", "items": { "$ref": "#/components/schemas/AvailabilityResult" } }
+        }
+      },
+      "AvailabilityResult": {
+        "type": "object",
+        "required": ["student_id", "busy"],
+        "properties": {
+          "student_id": { "$ref": "#/components/schemas/StudentID" },
+          "busy": {
+            "type": "array", "minItems": 7, "maxItems": 7,
+            "description": "从周一至周日依次排列。成功时每天为升序的占用节次数组，[] 表示当天无课。失败时七项均为 null。",
+            "items": { "type": "array", "nullable": true, "uniqueItems": true, "items": { "$ref": "#/components/schemas/Period" } }
+          },
+          "error": { "type": "string", "description": "成功时省略。获取课表失败、超出当前学期、日期或时间无法识别时给出原因。该学生的空闲情况未知。", "example": "所选日期超出当前学期" }
+        }
+      },
+      "Schedule": {
+        "type": "object",
+        "required": ["student_id", "student_name", "academic_year", "semester", "week_1_monday", "updated_at", "instances"],
+        "properties": {
+          "student_id": { "$ref": "#/components/schemas/StudentID" },
+          "student_name": { "type": "string", "example": "示例同学" },
+          "academic_year": { "type": "string", "example": "2026-2027" },
+          "semester": { "type": "string", "description": "学期编号。", "example": "1" },
+          "week_1_monday": { "type": "string", "description": "第一周周一零点，使用北京时间，不带时区后缀。", "example": "2026-09-07T00:00:00" },
+          "updated_at": { "type": "string", "format": "date-time", "nullable": true, "description": "本次返回的课表数据的抓取时间。旧缓存缺少时间时为 null。", "example": "2026-12-21T07:30:00+08:00" },
+          "instances": { "type": "array", "items": { "$ref": "#/components/schemas/Course" } }
+        }
+      },
+      "Course": {
+        "type": "object",
+        "required": ["course", "course_id", "class_id", "course_type", "credit", "teacher", "week", "week_str", "day", "periods", "date", "start_time", "end_time", "location", "description", "conflicts", "type"],
+        "properties": {
+          "course": { "type": "string", "description": "课程或考试名称。", "example": "示例课程" },
+          "course_id": { "type": "string", "nullable": true, "description": "课程代码。", "example": "A001" },
+          "class_id": { "type": "string", "nullable": true, "description": "教学班号。", "example": "示例教学班" },
+          "course_type": { "type": "string", "nullable": true, "description": "修读类型。", "example": "必修" },
+          "credit": { "type": "string", "nullable": true, "description": "学分。", "example": "2.0" },
+          "teacher": { "type": "string", "example": "示例老师" },
+          "week": { "type": "integer", "description": "教学周次。补考可为 0，实际日期以 date 为准。", "example": 16 },
+          "week_str": { "type": "string", "description": "课表中的原始周次说明，可为空字符串。", "example": "1-16周" },
+          "day": { "type": "integer", "minimum": 1, "maximum": 7, "description": "周一为 1，周日为 7。", "example": 1 },
+          "periods": { "type": "array", "description": "占用节次。仅提供时间的考试可能没有对应节次。", "items": { "$ref": "#/components/schemas/Period" }, "example": [1, 2] },
+          "date": { "type": "string", "format": "date", "example": "2026-12-21" },
+          "start_time": { "type": "string", "example": "08:00" },
+          "end_time": { "type": "string", "example": "09:40" },
+          "location": { "type": "string", "description": "上课地点，考试地点可包含座位号。", "example": "A101" },
+          "description": { "type": "string", "nullable": true, "description": "调休补课或冲突说明。", "example": null },
+          "conflicts": { "type": "array", "nullable": true, "description": "冲突时包含合并前的各项安排，平时为 null。", "items": { "$ref": "#/components/schemas/Course" }, "example": null },
+          "type": { "type": "string", "enum": ["常规", "自修", "代课", "补课", "考试", "冲突"], "example": "常规" }
+        }
+      },
+      "Overview": {
+        "type": "object",
+        "required": ["nowWeek", "currentCourses", "todayCourses", "tomorrowCourses"],
+        "properties": {
+          "nowWeek": { "type": "integer", "description": "开学前一周为 0，更早为 -1。", "example": 16 },
+          "currentCourses": { "$ref": "#/components/schemas/OverviewCourses" },
+          "todayCourses": { "$ref": "#/components/schemas/OverviewCourses" },
+          "tomorrowCourses": { "$ref": "#/components/schemas/OverviewCourses" }
+        }
+      },
+      "OverviewCourses": {
+        "type": "array",
+        "items": {
+          "type": "object", "required": ["name", "begin", "end", "location", "teacher"],
+          "properties": {
+            "name": { "type": "string", "example": "示例课程" },
+            "begin": { "type": "string", "example": "08:00" },
+            "end": { "type": "string", "example": "09:40" },
+            "location": { "type": "string", "example": "A101" },
+            "teacher": { "type": "string", "example": "示例老师" }
+          }
+        }
+      },
+      "Holiday": {
+        "type": "object",
+        "required": ["days_suspend", "days_mapping"],
+        "properties": {
+          "days_suspend": { "type": "array", "nullable": true, "description": "停课日期。", "items": { "type": "string", "format": "date" } },
+          "days_mapping": { "type": "object", "nullable": true, "description": "键为调课目标日期，值为原课表日期。目标日原有安排将被替换。", "additionalProperties": { "type": "string", "format": "date" } }
+        }
+      },
+      "Error": {
+        "type": "object", "required": ["detail"],
+        "properties": { "detail": { "type": "string", "description": "失败原因。" } }
+      }
+    }
+  }
+}

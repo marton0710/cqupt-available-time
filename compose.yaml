@@ -1,0 +1,17 @@
+services:
+  kebiao:
+    build: .
+    image: cqupt-kebiao-go:local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${PORT:-8080}:8080"
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?请配置已有 PostgreSQL 的连接地址}
+      DOCS_ENABLED: "${DOCS_ENABLED:-false}"
+      KEBIAO_REQUEST_PROXY: ${KEBIAO_REQUEST_PROXY:-}
+      CACHE_MAX_AGE_SECONDS: ${CACHE_MAX_AGE_SECONDS:-5}
+    volumes:
+      - ./config.json:/app/config.json:ro
+      - ./adjustments.json:/app/adjustments.json:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
